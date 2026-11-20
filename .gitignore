@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+env/
+venv/
+.venv/
+
+# I-SIMPA simulation results & binary caches
+*.recp
+*.recps
+*.gabe
+*.csbin
+*.gap
+*.spps
+
+# Meshing files
+*.mbin
+*.cbin
+*.poly
+*.node
+*.ele
+*.face
+*.edge
+*.neigh
+
+# 3D geometries
+*.stl
+*.obj
+*.ply
+*.proj
+
+# Logs
+*.log
+.DS_Store
+Thumbs.db
