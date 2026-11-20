@@ -14,24 +14,16 @@ An AI Model Context Protocol (MCP) server and automation suite for **I-SIMPA 1.3
                         MCP Protocol (JSON-RPC stdio)
                                v
 +-------------------------------------------------------------+
-| I-SIMPA FastMCP Server (mcp_server.py)                      |
+| I-SIMPA FastMCP Server (mcp_server.py / isimpa-mcp)         |
 | Exposes standard room acoustics MCP tools                   |
 +-------------------------------------------------------------+
-         |                     |                     |
-         v                     v                     v
-+-----------------+   +-----------------+   +-----------------+
-| ISIMPAClient    |   | GABE / RECP     |   | ISO 3382 Engine |
-| Solver runner   |   | Binary Parsers  |   | T30, EDT, C50,  |
-| Directory trees |   | libsimpa bridge |   | C80, D50, SPL   |
-+-----------------+   +-----------------+   +-----------------+
-         |
-         v
-+-------------------------------------------------------------+
-| I-SIMPA 1.3.4 Core Engine (C:\Program Files\I-SIMPA)        |
-| - spps.exe (Energetic particle tracing)                     |
-| - classicalTheory.exe (Statistical Sabine & Eyring)         |
-| - tetgen.exe (3D volumetric mesh generation)                |
-+-------------------------------------------------------------+
+   |             |                 |                 |
+   v             v                 v                 v
++-----------+ +---------------+ +-----------------+ +---------------+
+| Solver    | | Config        | | Binary Parsers  | | Standards     |
+| Client    | | Builder       | | GABE & RECP     | | ISO 3382 &    |
+| SPPS/TC   | | XML generator | | libsimpa        | | DIN 18041     |
++-----------+ +---------------+ +-----------------+ +---------------+
 ```
 
 ---
@@ -40,6 +32,7 @@ An AI Model Context Protocol (MCP) server and automation suite for **I-SIMPA 1.3
 
 - **Automated Solver Execution**: Run `spps.exe` (particle tracing) and `classicalTheory.exe` headlessly with timeout management and log capture.
 - **Project Structure Validation**: Automatically scaffolds compliant project workspaces including the 5 mandatory subdirectories required by SPPS (`Intensity animation/`, `Punctual receivers/`, `Surface receiver/`, `Particles/`, `loudspeakers/`).
+- **Dynamic Config Generation**: Programmatically build `config.xml` files with arbitrary sources (positions, power levels, directivity), punctual receivers, and material spectrums.
 - **TetGen 3D Meshing**: Invokes TetGen (`-Qpq1.414An`) on boundary `.poly` models to create valid volumetric tetrahedral meshes (`tetramesh.mbin`).
 - **Native Binary Parsers**: Parse I-SIMPA's proprietary `.gabe` tabular files and `.recp` punctual receiver impulse responses into clean Python dictionaries.
 - **ISO 3382 Room Acoustic Metrics**:
@@ -48,18 +41,21 @@ An AI Model Context Protocol (MCP) server and automation suite for **I-SIMPA 1.3
   - $C_{50}$ (Speech Clarity) & $C_{80}$ (Music Clarity)
   - $D_{50}$ (Sound Definition) & $T_s$ (Center Time)
   - Relative Sound Pressure Level ($SPL$)
-- **Architectural Material Database**: Standard octave-band absorption ($\alpha$) and scattering ($s$) coefficients (125 Hz to 4000 Hz) for carpets, marble, stone, plaster, domes, glazing, wood, and occupants.
+- **Architectural Material Database**: Standard octave-band absorption ($\alpha$) and scattering ($s$) coefficients (125 Hz to 4000 Hz) across 8 architectural categories.
+- **Acoustic Standards Benchmarking**: Compare simulated metrics directly against international standards (ISO 3382, DIN 18041, BB93, ANSI S12.60) across educational, performance, commercial, and sacred spaces.
 
 ---
 
-## Quickstart Guide
+## Installation & Setup
 
 ### 1. Requirements
 - I-SIMPA 1.3.4 installed (default: `C:\Program Files\I-SIMPA`)
 - Python 3.10+
-- Dependencies:
+- Installation:
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/Ziad-Amr1/isimpa-ai-mcp.git
+cd isimpa-ai-mcp
+pip install -e .
 ```
 
 ---
@@ -73,10 +69,7 @@ Add the server to your MCP client configuration:
 {
   "mcpServers": {
     "isimpa": {
-      "command": "python",
-      "args": [
-        "E:/course/03_Programming_Data/AI/Projects/isimpa-ai-mcp/mcp_server.py"
-      ],
+      "command": "isimpa-mcp",
       "env": {
         "ISIMPA_DIR": "C:\\Program Files\\I-SIMPA"
       }
@@ -85,16 +78,13 @@ Add the server to your MCP client configuration:
 }
 ```
 
-### Antigravity (`settings.json`)
+### Antigravity (`agy` / `settings.json`)
 ```json
 {
   "mcp": {
     "servers": {
       "isimpa": {
-        "command": "python",
-        "args": [
-          "E:/course/03_Programming_Data/AI/Projects/isimpa-ai-mcp/mcp_server.py"
-        ]
+        "command": "isimpa-mcp"
       }
     }
   }
@@ -109,6 +99,7 @@ Add the server to your MCP client configuration:
 | :--- | :--- |
 | `isimpa_get_status` | Check I-SIMPA installation and solver binary availability. |
 | `isimpa_create_project` | Scaffolds compliant project directory tree with all required subfolders. |
+| `isimpa_build_config` | Build simulation XML configuration with sources, receivers, and materials. |
 | `isimpa_run_tetgen` | Generates 3D tetrahedral volumetric mesh from boundary `.poly` mesh. |
 | `isimpa_run_classical_theory` | Runs Classical Theory solver for Sabine and Eyring reverberation times. |
 | `isimpa_run_spps` | Runs SPPS energetic particle tracing acoustic simulation. |
@@ -116,9 +107,11 @@ Add the server to your MCP client configuration:
 | `isimpa_parse_recp` | Parses punctual receiver energy arrival history (`.recp`). |
 | `isimpa_calculate_acoustic_parameters` | Computes ISO 3382 room acoustic metrics ($T_{30}, EDT, C_{50}, C_{80}, D_{50}$). |
 | `isimpa_get_material_library` | Lists standard frequency-dependent absorption and scattering coefficients. |
+| `isimpa_get_room_typologies` | Lists target acoustic ranges across room types (Classrooms, Concert Halls, etc.). |
+| `isimpa_evaluate_room_performance` | Benchmarks metrics against international acoustic standards. |
 | `isimpa_analytical_rt60` | Evaluates analytical Sabine and Eyring RT60 for quick feasibility checks. |
 
 ---
 
-## Author
-Developed by **Ziad Amr**
+## License
+Open source under the MIT License.
