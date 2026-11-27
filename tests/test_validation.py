@@ -173,6 +173,52 @@ def test_convert_apparent_to_solver_absorption():
     assert audit["original_measured"] == apparent
 
 
+def test_absorption_conversion_and_serialization_preservation():
+    """
+    Test Requirement 5:
+    1. Proves original measured apparent coefficients survive conversion.
+    2. Proves solver receives strictly valid values <= 1.0.
+    3. Proves full preservation across JSON serialization and deserialization.
+    """
+    import json
+    from isimpa_mcp.validation import convert_apparent_to_solver_absorption
+
+    # Original laboratory ISO 354 measurements with edge diffraction (> 1.0)
+    original_apparent = [0.70, 0.85, 1.18, 1.32, 0.95, 0.80]
+    solver_alpha, audit = convert_apparent_to_solver_absorption(original_apparent, max_alpha=0.99)
+
+    # 1. Verify solver constraints satisfied
+    assert all(0.0 <= a <= 0.99 for a in solver_alpha)
+    assert solver_alpha[2] == 0.99
+    assert solver_alpha[3] == 0.99
+
+    # 2. Verify original measured data survives in audit record
+    assert audit["original_measured"] == original_apparent
+
+    # 3. Construct material entry with both solver absorption and measured apparent data
+    mat_def = [{
+        "id": 10,
+        "name": "DiffractiveAcousticBaffle",
+        "absorption": solver_alpha,
+        "measured_absorption": original_apparent,
+        "scattering": [0.15] * 6
+    }]
+    validated = validate_materials(mat_def)
+    assert validated[0]["absorption"] == solver_alpha
+    assert validated[0]["measured_absorption"] == original_apparent
+
+    # 4. Serialize to JSON and deserialize back
+    serialized = json.dumps(validated)
+    restored = json.loads(serialized)
+
+    # 5. Verify integrity after persistence cycle
+    assert restored[0]["absorption"] == solver_alpha
+    assert all(a <= 1.0 for a in restored[0]["absorption"])
+    assert restored[0]["measured_absorption"] == original_apparent
+    assert restored[0]["measured_absorption"][2] == 1.18
+    assert restored[0]["measured_absorption"][3] == 1.32
+
+
 def test_tetgen_quality_boundary_validation():
     # Boundary validation for TetGen quality setting
     assert validate_range(1.0, 1.0, 5.0, "quality") == 1.0

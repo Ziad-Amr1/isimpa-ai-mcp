@@ -82,12 +82,59 @@ def test_fit_decay_insufficient_dynamic_range():
     assert fit_decay(t, decay, start_db=-5.0, end_db=-25.0) is None
 
 
+def test_fit_decay_truncated_duration():
+    # Recording cut short at -14 dB: cannot evaluate T20 (-25 dB) or T30 (-35 dB)
+    t = np.linspace(0.0, 0.5, 50)
+    decay = np.linspace(0.0, -14.0, 50)
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-25.0) is None
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0) is None
+
+
 def test_fit_decay_curved_non_linear():
-    # Severely curved decay curve with poor linear fit (r^2 < 0.80)
+    # Severely curved decay curve with poor linear fit (r^2 < 0.80 heuristic)
     t = np.linspace(0.0, 2.0, 200)
-    # Quadratic curvature + sinusoidal ripple
     decay = -5.0 - 15.0 * (t ** 2) + 8.0 * np.sin(4.0 * np.pi * t)
-    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0, min_r2=0.85) is None
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0, min_r2=0.80) is None
+
+
+def test_fit_decay_multi_slope_coupled_space():
+    # Multi-slope decay characteristic of coupled volumes with delayed acoustic feedback / shelf
+    # Phase 1: Fast initial drop to -26 dB
+    # Phase 2: Coupled volume energy plateau / shelf at -26 dB
+    # Phase 3: Secondary late decay from -26 dB to -41 dB
+    t = np.linspace(0.0, 3.0, 300)
+    decay = np.piecewise(
+        t,
+        [t < 0.5, (t >= 0.5) & (t < 1.5), t >= 1.5],
+        [
+            lambda x: -6.0 - 40.0 * x,            # drops to -26 dB
+            lambda x: -26.0,                       # plateau / shelf
+            lambda x: -26.0 - 10.0 * (x - 1.5)     # late decay to -41 dB
+        ]
+    )
+    # Spans -6 to -41 dB, covers [-5, -35] dB window with 240 points
+    # Fails r^2 >= 0.80 heuristic (r^2 ~= 0.744) due to multi-slope curvature
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0, min_r2=0.80) is None
+
+
+def test_fit_decay_noisy_random_fluctuations():
+    # Decay with severe stochastic noise destroying linearity
+    np.random.seed(42)
+    t = np.linspace(0.0, 2.0, 200)
+    clean_decay = -30.0 * t  # slope = -30 dB/s, reaches -60 dB
+    noise = np.random.normal(0.0, 8.0, size=len(t))  # high-amplitude noise
+    noisy_decay = clean_decay + noise
+    assert fit_decay(t, noisy_decay, start_db=-5.0, end_db=-35.0, min_r2=0.80) is None
+
+
+def test_fit_decay_minimum_sample_count():
+    # Linear decay spanning [-5, -35] dB with only 6 discrete points
+    t = np.linspace(0.0, 1.0, 8)
+    decay = np.linspace(0.0, -40.0, 8)  # 6 points fall in [-5, -35]
+    # Default min_samples=10 rejects insufficient sample density
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0, min_samples=10) is None
+    # Relaxed min_samples=5 accepts it
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0, min_samples=5) is not None
 
 
 def test_fit_decay_noise_floor_contamination():

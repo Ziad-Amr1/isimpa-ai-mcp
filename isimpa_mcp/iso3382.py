@@ -45,11 +45,12 @@ def fit_decay(
     start_db: float,
     end_db: float,
     max_rt60: Optional[float] = None,
-    min_r2: float = 0.80
+    min_r2: float = 0.80,
+    min_samples: int = 10
 ) -> Optional[float]:
     """
     Linear regression fit of the decay curve between start_db and end_db.
-    Calculates the extrapolated 60 dB decay time (RT60) per ISO 3382-1.
+    Calculates the extrapolated 60 dB decay time (RT60) per ISO 3382-1 Section 6.
 
     Units:
     - time: seconds (s)
@@ -57,18 +58,33 @@ def fit_decay(
     - slope: dB/s
     - rt = -60.0 / slope: seconds (s)
 
-    Validation criteria:
-    1. Dynamic Range: The decay curve must reach start_db and drop down to end_db.
+    ISO 3382-1 Normative Evaluation Ranges:
+    - T20: -5.0 dB to -25.0 dB (20 dB decay range, extrapolated to 60 dB)
+    - T30: -5.0 dB to -35.0 dB (30 dB decay range, extrapolated to 60 dB)
+    - EDT:  0.0 dB to -10.0 dB (10 dB decay range, extrapolated to 60 dB)
+
+    Validation Criteria & Rationale:
+    1. Dynamic Range Coverage: The decay curve must reach start_db and drop down to end_db.
        If the signal fails to reach end_db (e.g. noise floor contamination or
        insufficient duration), evaluation returns None.
-    2. Sample Density: At least 3 discrete points must fall within the range.
-    3. Slope Stability: Slope must be negative (energy dissipation) and
-       steeper than -1e-5 dB/s (rejecting flat noise or amplifying curves).
-    4. Linearity: Coefficient of determination r^2 >= min_r2 (default 0.80)
-       ensuring the fitted interval reflects a genuine single-slope decay.
+    2. Minimum Sample Count (Statistical Justification):
+       Simple linear regression has N - 2 degrees of freedom. Three samples (N = 3) provide
+       only 1 degree of freedom, rendering the slope estimate unacceptably sensitive to
+       individual outliers or numerical binning quantization. A threshold of min_samples >= 10
+       guarantees at least 8 degrees of freedom across the evaluation interval, ensuring
+       discrete simulation echograms or measurement data reliably resolve decay dynamics.
+    3. Slope Stability Guard: Slope must be negative (energy dissipation) and steeper than
+       -1e-5 dB/s (rejecting flat noise or amplifying curves, corresponding to RT60 >= 6,000,000 s).
+    4. Linearity Application Heuristic (r^2 >= min_r2, default 0.80):
+       NOTE: r^2 >= 0.80 is an APPLICATION HEURISTIC, NOT a normative requirement of ISO 3382-1.
+       ISO 3382-1 Section 6 explicitly cautions that single-slope linear regression cannot
+       characterize non-linear or multi-slope decay curves (such as coupled spaces or flutter echo).
+       The 0.80 threshold was selected as an engineering compromise: it reliably rejects curved,
+       stepped, double-slope, or noise-corrupted decays while accommodating natural modal
+       fluctuations and room diffusion anomalies in physical spaces.
     5. Extrapolated RT Bounds: rt >= 0.001 s and (if specified) rt <= max_rt60.
     """
-    if len(time) < 3 or len(decay_db) < 3:
+    if len(time) < min_samples or len(decay_db) < min_samples:
         return None
 
     # 1. Dynamic range check: ensure curve actually spans the evaluation window
@@ -78,7 +94,8 @@ def fit_decay(
     mask = (decay_db <= start_db) & (decay_db >= end_db)
     indices = np.where(mask)[0]
     
-    if len(indices) < 3:
+    # 2. Sample density check (min_samples)
+    if len(indices) < min_samples:
         return None
     
     t_fit = time[indices]
@@ -92,21 +109,21 @@ def fit_decay(
     except (np.linalg.LinAlgError, FloatingPointError):
         return None
 
-    # 2. Slope check: reject flat, rising, or near-zero slopes
+    # 3. Slope check: reject flat, rising, or near-zero slopes
     # slope >= -1e-5 dB/s corresponds to RT60 >= 6,000,000 seconds
     if slope >= -1e-5:
         return None
 
-    # 3. Linearity check (r^2)
+    # 4. Linearity application heuristic check (r^2 >= min_r2)
     y_pred = slope * t_fit + intercept
     ss_res = float(np.sum((y_fit - y_pred) ** 2))
     ss_tot = float(np.sum((y_fit - np.mean(y_fit)) ** 2))
     if ss_tot > 1e-9:
         r2 = 1.0 - (ss_res / ss_tot)
         if r2 < min_r2:
-            return None  # Fails linearity (curved or noise-corrupted decay)
+            return None  # Fails linearity heuristic (curved, multi-slope, or noisy decay)
         
-    # 4. Extrapolate to 60 dB drop
+    # 5. Extrapolate to 60 dB drop
     rt = -60.0 / slope
     if rt < 0.001:
         return None  # Unphysical instantaneous drop
@@ -121,7 +138,8 @@ def compute_iso3382_metrics(
     time_series: List[float],
     energy_series: List[float],
     power_watts: Optional[float] = None,
-    max_rt60: Optional[float] = None
+    max_rt60: Optional[float] = None,
+    min_samples: int = 10
 ) -> Dict[str, Optional[float]]:
     """
     Calculate all standard ISO 3382 room acoustic metrics from energy arrival history.
@@ -152,13 +170,13 @@ def compute_iso3382_metrics(
     t_sch, decay_db = schroeder_decay(t, e)
     
     # 1. T30 (-5 dB to -35 dB)
-    t30 = fit_decay(t_sch, decay_db, start_db=-5.0, end_db=-35.0, max_rt60=max_rt60)
+    t30 = fit_decay(t_sch, decay_db, start_db=-5.0, end_db=-35.0, max_rt60=max_rt60, min_samples=min_samples)
     
     # 2. T20 (-5 dB to -25 dB)
-    t20 = fit_decay(t_sch, decay_db, start_db=-5.0, end_db=-25.0, max_rt60=max_rt60)
+    t20 = fit_decay(t_sch, decay_db, start_db=-5.0, end_db=-25.0, max_rt60=max_rt60, min_samples=min_samples)
     
     # 3. EDT (0 dB to -10 dB)
-    edt = fit_decay(t_sch, decay_db, start_db=0.0, end_db=-10.0, max_rt60=max_rt60)
+    edt = fit_decay(t_sch, decay_db, start_db=0.0, end_db=-10.0, max_rt60=max_rt60, min_samples=min_samples)
     
     # 4. Clarity C50 (50 ms threshold)
     e_early_50 = float(np.sum(e[t <= 0.050]))

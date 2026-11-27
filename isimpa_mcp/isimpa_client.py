@@ -93,7 +93,32 @@ class ISIMPAClient:
     ) -> Dict[str, Any]:
         """
         Run TetGen on a .poly file to generate a 3D tetrahedral volumetric mesh.
-        Flags used: -Qpq{quality}An.
+        
+        TetGen CLI switches used: -Qpq{quality}An
+        Official TetGen Manual Reference:
+        - -Q: Quiet mode (suppresses routine terminal output, reports errors only).
+        - -p: Tetrahedralizes a Piecewise Linear Complex (PLC) (.poly or .smesh file).
+        - -q: Quality mesh generation. Enforces maximum radius-edge ratio B = R / L_min.
+              Theoretical Euclidean lower bound for an equilateral tetrahedron is sqrt(6)/4 ~= 0.612.
+              Delaunay refinement termination is provably guaranteed for B >= 2.0 (Shewchuk 1998)
+              and empirically terminates for B >= 1.414 (Si 2015).
+        - -A: Assigns attributes to tetrahedra in different regions defined in the PLC.
+        - -n: Outputs tetrahedra neighbor adjacency list (.neigh file).
+
+        Important Quality & Solver Distinctions:
+        1. Radius-Edge Refinement (-q) vs Slivers:
+           A radius-edge ratio bound alone does NOT remove slivers (elements whose vertices lie near
+           the equator of their circumsphere with small volume and dihedral angles near 0/180 deg).
+           Sliver elimination requires minimum dihedral angle constraints (-q.../angle) or mesh
+           optimization (-O).
+        2. Steiner Points on Boundaries (-Y):
+           The -Y switch suppresses Steiner point insertion on boundary facets and segments.
+           It is NOT a sliver-removal switch.
+        3. Quality Parameter Upper Bound (quality <= 5.0):
+           The upper bound of 5.0 enforced in validation is strictly an APPLICATION POLICY.
+           It prevents users from generating severely degenerate, elongated tetrahedra that destabilize
+           particle collision detection in the I-SIMPA SPPS acoustic engine while protecting against
+           excessive meshing runtimes.
         """
         safe_poly = validate_path(poly_path, param_name="poly_path", must_exist=True, is_file=True)
         
