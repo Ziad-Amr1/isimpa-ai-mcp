@@ -15,7 +15,7 @@ An AI Model Context Protocol (MCP) server and automation suite for **I-SIMPA 1.3
                                v
 +-------------------------------------------------------------+
 | I-SIMPA FastMCP Server (mcp_server.py / isimpa-mcp)         |
-| Exposes standard room acoustics MCP tools                   |
+| Exposes 13 standard room acoustics MCP tools                |
 +-------------------------------------------------------------+
    |             |                 |                 |
    v             v                 v                 v
@@ -30,7 +30,7 @@ An AI Model Context Protocol (MCP) server and automation suite for **I-SIMPA 1.3
 
 ## Key Features
 
-- **Automated Solver Execution**: Run `spps.exe` (particle tracing) and `classicalTheory.exe` headlessly with timeout management and log capture.
+- **Automated Solver Execution**: Run `spps.exe` (particle tracing) and `classicalTheory.exe` headlessly with timeout management and process log capture.
 - **Project Structure Validation**: Automatically scaffolds compliant project workspaces including the 5 mandatory subdirectories required by SPPS (`Intensity animation/`, `Punctual receivers/`, `Surface receiver/`, `Particles/`, `loudspeakers/`).
 - **Dynamic Config Generation**: Programmatically build `config.xml` files with arbitrary sources (positions, power levels, directivity), punctual receivers, and material spectrums.
 - **TetGen 3D Meshing**: Invokes TetGen (`-Qpq1.414An`) on boundary `.poly` models to create valid volumetric tetrahedral meshes (`tetramesh.mbin`).
@@ -46,21 +46,36 @@ An AI Model Context Protocol (MCP) server and automation suite for **I-SIMPA 1.3
 
 ---
 
+## Requirements
+
+- **Python**: 3.10, 3.11, or 3.12
+- **I-SIMPA**: Version 1.3.4 (typically located at `C:\Program Files\I-SIMPA`) for running external solvers (`spps.exe`, `classicalTheory.exe`, `tetgen.exe`).
+- *Note:* Analysis, parameter calculation, GABE/RECP parsing, and configuration building can run headlessly on any platform (Windows, Linux, macOS).
+
+---
+
 ## Installation & Setup
 
-### 1. Requirements
-- I-SIMPA 1.3.4 installed (default: `C:\Program Files\I-SIMPA`)
-- Python 3.10+
-- Installation:
+### 1. Install Package
 ```bash
 git clone https://github.com/Ziad-Amr1/isimpa-ai-mcp.git
 cd isimpa-ai-mcp
 pip install -e .
 ```
 
+### 2. Install Development & Test Dependencies
+```bash
+pip install -e ".[test]"
+```
+
+### 3. Run Automated Tests
+```bash
+pytest -v
+```
+
 ---
 
-## MCP Server Configuration
+## MCP Client Configuration
 
 Add the server to your MCP client configuration:
 
@@ -78,7 +93,7 @@ Add the server to your MCP client configuration:
 }
 ```
 
-### Antigravity (`agy` / `settings.json`)
+### Antigravity (`settings.json`)
 ```json
 {
   "mcp": {
@@ -95,21 +110,39 @@ Add the server to your MCP client configuration:
 
 ## Exposed MCP Tools
 
-| Tool Name | Description |
-| :--- | :--- |
-| `isimpa_get_status` | Check I-SIMPA installation and solver binary availability. |
-| `isimpa_create_project` | Scaffolds compliant project directory tree with all required subfolders. |
-| `isimpa_build_config` | Build simulation XML configuration with sources, receivers, and materials. |
-| `isimpa_run_tetgen` | Generates 3D tetrahedral volumetric mesh from boundary `.poly` mesh. |
-| `isimpa_run_classical_theory` | Runs Classical Theory solver for Sabine and Eyring reverberation times. |
-| `isimpa_run_spps` | Runs SPPS energetic particle tracing acoustic simulation. |
-| `isimpa_parse_gabe` | Parses native `.gabe` binary simulation output into structured tabular data. |
-| `isimpa_parse_recp` | Parses punctual receiver energy arrival history (`.recp`). |
-| `isimpa_calculate_acoustic_parameters` | Computes ISO 3382 room acoustic metrics ($T_{30}, EDT, C_{50}, C_{80}, D_{50}$). |
-| `isimpa_get_material_library` | Lists standard frequency-dependent absorption and scattering coefficients. |
-| `isimpa_get_room_typologies` | Lists target acoustic ranges across room types (Classrooms, Concert Halls, etc.). |
-| `isimpa_evaluate_room_performance` | Benchmarks metrics against international acoustic standards. |
-| `isimpa_analytical_rt60` | Evaluates analytical Sabine and Eyring RT60 for quick feasibility checks. |
+The server exposes 13 tools with full MCP `ToolAnnotations` metadata:
+
+| Tool Name | Type | Annotations | Description |
+| :--- | :--- | :--- | :--- |
+| `isimpa_get_status` | Inspection | `readOnly: true`, `destructive: false` | Verify I-SIMPA solver installation and executable presence. |
+| `isimpa_create_project` | Project Setup | `readOnly: false`, `destructive: false` | Scaffold compliant project folder with mandatory subdirectories. |
+| `isimpa_build_config` | Configuration | `readOnly: false`, `destructive: true` | Generate validated `config.xml` for sources, receivers, and materials. |
+| `isimpa_run_tetgen` | Solver | `readOnly: false`, `destructive: true` | Run TetGen volumetric meshing from boundary `.poly` geometry. |
+| `isimpa_run_classical_theory` | Solver | `readOnly: false`, `destructive: true` | Run Sabine and Eyring reverberation time calculations. |
+| `isimpa_run_spps` | Solver | `readOnly: false`, `destructive: true` | Run SPPS energetic particle tracing acoustic simulation. |
+| `isimpa_parse_gabe` | Parser | `readOnly: true`, `destructive: false` | Parse native `.gabe` binary simulation output into structured tabular data. |
+| `isimpa_parse_recp` | Parser | `readOnly: true`, `destructive: false` | Parse punctual receiver energy arrival history (`.recp`). |
+| `isimpa_calculate_acoustic_parameters` | DSP | `readOnly: true`, `destructive: false` | Compute ISO 3382 acoustic parameters ($T_{30}, EDT, C_{50}, C_{80}, D_{50}, SPL$). |
+| `isimpa_get_material_library` | Catalog | `readOnly: true`, `destructive: false` | Query frequency-dependent absorption and scattering database. |
+| `isimpa_get_room_typologies` | Standards | `readOnly: true`, `destructive: false` | List international target acoustic ranges across room types. |
+| `isimpa_evaluate_room_performance` | Evaluation | `readOnly: true`, `destructive: false` | Benchmark metrics against ISO 3382 / DIN 18041 room standards. |
+| `isimpa_analytical_rt60` | DSP | `readOnly: true`, `destructive: false` | Analytical Sabine and Eyring calculation for preliminary sizing. |
+
+---
+
+## Security & Reliability Considerations
+
+1. **Path Safety:** All incoming paths are sanitized to prevent null-byte injection and validated for proper directory/file existence.
+2. **Process Timeouts:** Subprocess calls (`spps.exe`, `classicalTheory.exe`, `tetgen.exe`) enforce configurable timeouts to prevent hanging indefinitely.
+3. **Physical Bounds Validation:** Inputs such as particle count, temperature, humidity, and material absorption/scattering coefficients are strictly validated within physical boundaries before XML generation.
+4. **Parser Defensive Fallbacks:** GABE and RECP parsers gracefully handle truncated, corrupt, or missing files without crashing the server process.
+
+---
+
+## Limitations
+
+- External solver binaries (`spps.exe`, `classicalTheory.exe`) require the official Windows release of I-SIMPA 1.3.4.
+- Very large particle simulations ($>1,000,000$ particles) can take substantial compute time; adjust `timeout_seconds` accordingly.
 
 ---
 
