@@ -74,6 +74,32 @@ def test_fit_decay_long_reverberation_scenario():
     assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0, max_rt60=120.0) is not None
 
 
+def test_fit_decay_insufficient_dynamic_range():
+    # Decay only drops to -20 dB, never reaches -35 dB (T30 requirement) or -25 dB (T20 requirement)
+    t = np.linspace(0.0, 2.0, 100)
+    decay = np.linspace(0.0, -20.0, 100)
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0) is None
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-25.0) is None
+
+
+def test_fit_decay_curved_non_linear():
+    # Severely curved decay curve with poor linear fit (r^2 < 0.80)
+    t = np.linspace(0.0, 2.0, 200)
+    # Quadratic curvature + sinusoidal ripple
+    decay = -5.0 - 15.0 * (t ** 2) + 8.0 * np.sin(4.0 * np.pi * t)
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0, min_r2=0.85) is None
+
+
+def test_fit_decay_noise_floor_contamination():
+    # Decays to -18 dB and then hits flat noise floor
+    t = np.linspace(0.0, 2.0, 200)
+    decay_clean = np.linspace(0.0, -18.0, 100)
+    noise_floor = np.full(100, -18.0)
+    decay = np.concatenate([decay_clean, noise_floor])
+    # T30 requires -35 dB; should be rejected
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0) is None
+
+
 def test_compute_iso3382_metrics_realistic():
     target_rt = 1.8
     t = np.linspace(0.0, 3.0, 600)

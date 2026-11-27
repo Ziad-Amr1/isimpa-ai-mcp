@@ -132,8 +132,61 @@ def test_validate_materials_invalid():
     with pytest.raises(ValidationError, match="non-empty list"):
         validate_materials([])
 
-    with pytest.raises(ValidationError, match="absorption coefficient"):
+    # Negative absorption
+    with pytest.raises(ValidationError, match="cannot be negative"):
         validate_materials([{
             "id": 0,
-            "absorption": [1.5, 0.1, 0.2, 0.2, 0.3, 0.3]
+            "absorption": [-0.1, 0.1, 0.2, 0.2, 0.3, 0.3]
         }])
+
+    # Apparent absorption > 1.0 rejected with diagnostic
+    with pytest.raises(ValidationError, match="exceeds 1.0"):
+        validate_materials([{
+            "id": 0,
+            "absorption": [1.15, 0.1, 0.2, 0.2, 0.3, 0.3]
+        }])
+
+
+def test_validate_absorption_boundaries():
+    # Exactly 0.0 and exactly 1.0 are valid solver boundaries
+    mat_boundary = [{
+        "id": 1,
+        "name": "BoundaryTest",
+        "absorption": [0.0, 1.0, 0.0, 1.0, 0.5, 0.5],
+        "scattering": [0.0, 1.0, 0.0, 1.0, 0.2, 0.2]
+    }]
+    res = validate_materials(mat_boundary)
+    assert res[0]["absorption"][0] == 0.0
+    assert res[0]["absorption"][1] == 1.0
+
+
+def test_convert_apparent_to_solver_absorption():
+    from isimpa_mcp.validation import convert_apparent_to_solver_absorption
+    apparent = [0.80, 0.95, 1.15, 1.25, 0.90, 0.75]
+    solver_alpha, audit = convert_apparent_to_solver_absorption(apparent, max_alpha=0.99)
+
+    assert solver_alpha[0] == 0.80
+    assert solver_alpha[1] == 0.95
+    assert solver_alpha[2] == 0.99  # Clamped from 1.15
+    assert solver_alpha[3] == 0.99  # Clamped from 1.25
+    assert audit["clamped_count"] == 2
+    assert audit["original_measured"] == apparent
+
+
+def test_tetgen_quality_boundary_validation():
+    # Boundary validation for TetGen quality setting
+    assert validate_range(1.0, 1.0, 5.0, "quality") == 1.0
+    assert validate_range(1.414, 1.0, 5.0, "quality") == 1.414
+    assert validate_range(5.0, 1.0, 5.0, "quality") == 5.0
+
+    with pytest.raises(ValidationError, match="between 1.0 and 5.0"):
+        validate_range(0.9, 1.0, 5.0, "quality")
+
+    with pytest.raises(ValidationError, match="between 1.0 and 5.0"):
+        validate_range(5.1, 1.0, 5.0, "quality")
+
+    with pytest.raises(ValidationError, match="between 1.0 and 5.0"):
+        validate_range(-1.0, 1.0, 5.0, "quality")
+
+    with pytest.raises(ValidationError, match="valid number"):
+        validate_range("invalid", 1.0, 5.0, "quality")

@@ -134,8 +134,68 @@ def validate_receivers(receivers: Any) -> List[Dict[str, Any]]:
     return validated
 
 
+def validate_absorption_coefficient(val: Any, param_name: str) -> float:
+    """
+    Validate that a solver-bound absorption coefficient falls within [0.0, 1.0].
+    Provides an actionable scientific diagnostic separating ISO 354 laboratory
+    apparent measurements from geometric ray-tracing solver requirements.
+    """
+    f = validate_finite_number(val, param_name)
+    if f < 0.0:
+        raise ValidationError(f"{param_name} cannot be negative, got {f}")
+    if f > 1.0:
+        raise ValidationError(
+            f"{param_name} ({f}) exceeds 1.0. While laboratory measurements per ISO 354 "
+            "frequently exceed 1.0 due to edge diffraction ('area effect'), geometric acoustic solvers "
+            "(SPPS / Classical Theory) require energy-conserving absorption in [0.0, 1.0] "
+            "(reflection = 1.0 - alpha). To simulate this material, either convert the apparent "
+            "absorption using a documented edge correction or clamp to <= 1.0, while preserving "
+            "the original measurement in 'measured_absorption'."
+        )
+    return f
+
+
+def convert_apparent_to_solver_absorption(
+    apparent_coefficients: List[float],
+    max_alpha: float = 0.99
+) -> Tuple[List[float], Dict[str, Any]]:
+    """
+    Explicitly convert laboratory ISO 354 apparent absorption coefficients (> 1.0)
+    into solver-compatible values in [0.0, max_alpha], preserving the original data
+    in an audit record.
+    """
+    if not isinstance(apparent_coefficients, (list, tuple)):
+        raise ValidationError("apparent_coefficients must be a list or tuple")
+
+    solver_alpha = []
+    clamped_bands = []
+    original_data = []
+
+    for idx, val in enumerate(apparent_coefficients):
+        f = validate_positive_number(val, f"apparent_coefficients[{idx}]", allow_zero=True)
+        original_data.append(f)
+        if f > 1.0:
+            solver_alpha.append(float(max_alpha))
+            clamped_bands.append({"band_index": idx, "measured": f, "converted": max_alpha})
+        else:
+            solver_alpha.append(f)
+
+    audit = {
+        "original_measured": original_data,
+        "solver_compatible": solver_alpha,
+        "clamped_count": len(clamped_bands),
+        "clamped_bands": clamped_bands,
+        "conversion_policy": f"Clamped apparent values > 1.0 to {max_alpha} for geometric ray-tracing energy conservation"
+    }
+    return solver_alpha, audit
+
+
 def validate_materials(materials_list: Any) -> List[Dict[str, Any]]:
-    """Validate list of acoustic material definitions."""
+    """
+    Validate list of acoustic material definitions.
+    Strictly distinguishes solver-compatible absorption in [0.0, 1.0] from
+    original measured apparent absorption in 'measured_absorption'.
+    """
     if not isinstance(materials_list, list) or len(materials_list) == 0:
         raise ValidationError("materials_list must be a non-empty list of material definitions")
         
@@ -150,14 +210,26 @@ def validate_materials(materials_list: Any) -> List[Dict[str, Any]]:
             
         name = str(m.get("name", f"Material_{mat_id}"))
         
+        # Solver absorption: strictly in [0.0, 1.0]
         raw_abs = m.get("absorption", [0.05] * 6)
         if not isinstance(raw_abs, (list, tuple)):
             raise ValidationError(f"material[{i}].absorption must be a list of coefficients")
             
         abs_clean = [
-            validate_range(a, 0.0, 1.0, f"material[{i}].absorption coefficient")
+            validate_absorption_coefficient(a, f"material[{i}].absorption coefficient")
             for a in raw_abs
         ]
+        
+        # Optional measured absorption: can exceed 1.0 (apparent laboratory data)
+        raw_measured = m.get("measured_absorption")
+        measured_clean = None
+        if raw_measured is not None:
+            if not isinstance(raw_measured, (list, tuple)):
+                raise ValidationError(f"material[{i}].measured_absorption must be a list of coefficients")
+            measured_clean = [
+                validate_positive_number(ma, f"material[{i}].measured_absorption", allow_zero=True)
+                for ma in raw_measured
+            ]
         
         raw_scat = m.get("scattering", [0.10] * 6)
         if not isinstance(raw_scat, (list, tuple)):
@@ -168,10 +240,14 @@ def validate_materials(materials_list: Any) -> List[Dict[str, Any]]:
             for s in raw_scat
         ]
         
-        validated.append({
+        mat_entry = {
             "id": mat_id,
             "name": name,
             "absorption": abs_clean,
             "scattering": scat_clean
-        })
+        }
+        if measured_clean is not None:
+            mat_entry["measured_absorption"] = measured_clean
+            
+        validated.append(mat_entry)
     return validated

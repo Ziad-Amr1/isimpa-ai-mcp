@@ -44,29 +44,42 @@ def fit_decay(
     decay_db: np.ndarray,
     start_db: float,
     end_db: float,
-    max_rt60: Optional[float] = None
+    max_rt60: Optional[float] = None,
+    min_r2: float = 0.80
 ) -> Optional[float]:
     """
     Linear regression fit of the decay curve between start_db and end_db.
-    Calculates the extrapolated 60 dB decay time (RT60).
+    Calculates the extrapolated 60 dB decay time (RT60) per ISO 3382-1.
 
     Units:
     - time: seconds (s)
     - decay_db: decibels (dB)
     - slope: dB/s
     - rt = -60.0 / slope: seconds (s)
+
+    Validation criteria:
+    1. Dynamic Range: The decay curve must reach start_db and drop down to end_db.
+       If the signal fails to reach end_db (e.g. noise floor contamination or
+       insufficient duration), evaluation returns None.
+    2. Sample Density: At least 3 discrete points must fall within the range.
+    3. Slope Stability: Slope must be negative (energy dissipation) and
+       steeper than -1e-5 dB/s (rejecting flat noise or amplifying curves).
+    4. Linearity: Coefficient of determination r^2 >= min_r2 (default 0.80)
+       ensuring the fitted interval reflects a genuine single-slope decay.
+    5. Extrapolated RT Bounds: rt >= 0.001 s and (if specified) rt <= max_rt60.
     """
+    if len(time) < 3 or len(decay_db) < 3:
+        return None
+
+    # 1. Dynamic range check: ensure curve actually spans the evaluation window
+    if np.min(decay_db) > (end_db + 0.5) or np.max(decay_db) < (start_db - 0.5):
+        return None  # Insufficient dynamic range to evaluate interval
+
     mask = (decay_db <= start_db) & (decay_db >= end_db)
-    if np.sum(mask) < 3:
-        # Fallback: find nearest indices
-        idx_start = int(np.argmax(decay_db <= start_db)) if np.any(decay_db <= start_db) else 0
-        idx_end = int(np.argmax(decay_db <= end_db)) if np.any(decay_db <= end_db) else len(decay_db) - 1
-        if idx_end > idx_start:
-            indices = np.arange(idx_start, idx_end + 1)
-        else:
-            return None
-    else:
-        indices = np.where(mask)[0]
+    indices = np.where(mask)[0]
+    
+    if len(indices) < 3:
+        return None
     
     t_fit = time[indices]
     y_fit = decay_db[indices]
@@ -79,13 +92,21 @@ def fit_decay(
     except (np.linalg.LinAlgError, FloatingPointError):
         return None
 
-    # Decay curve must have negative slope to represent physical energy dissipation;
-    # Reject non-decaying (flat, rising) or near-zero slopes.
-    # slope >= -1e-5 dB/s corresponds to RT60 >= 6,000,000 seconds.
+    # 2. Slope check: reject flat, rising, or near-zero slopes
+    # slope >= -1e-5 dB/s corresponds to RT60 >= 6,000,000 seconds
     if slope >= -1e-5:
         return None
+
+    # 3. Linearity check (r^2)
+    y_pred = slope * t_fit + intercept
+    ss_res = float(np.sum((y_fit - y_pred) ** 2))
+    ss_tot = float(np.sum((y_fit - np.mean(y_fit)) ** 2))
+    if ss_tot > 1e-9:
+        r2 = 1.0 - (ss_res / ss_tot)
+        if r2 < min_r2:
+            return None  # Fails linearity (curved or noise-corrupted decay)
         
-    # Extrapolate to 60 dB drop
+    # 4. Extrapolate to 60 dB drop
     rt = -60.0 / slope
     if rt < 0.001:
         return None  # Unphysical instantaneous drop
