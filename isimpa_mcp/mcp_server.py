@@ -152,7 +152,7 @@ async def isimpa_run_tetgen(
     annotations=ToolAnnotations(
         readOnlyHint=False,
         destructiveHint=True,
-        idempotentHint=False,
+        idempotentHint=True,
         openWorldHint=False
     )
 )

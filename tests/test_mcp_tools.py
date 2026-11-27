@@ -60,7 +60,9 @@ def test_all_13_tools_registered_with_annotations():
     assert tool_dict["isimpa_build_config"].annotations.destructiveHint is True
     assert tool_dict["isimpa_run_tetgen"].annotations.destructiveHint is True
     assert tool_dict["isimpa_run_classical_theory"].annotations.destructiveHint is True
+    assert tool_dict["isimpa_run_classical_theory"].annotations.idempotentHint is True
     assert tool_dict["isimpa_run_spps"].annotations.destructiveHint is True
+    assert tool_dict["isimpa_run_spps"].annotations.idempotentHint is False
     assert tool_dict["isimpa_parse_gabe"].annotations.readOnlyHint is True
     assert tool_dict["isimpa_parse_recp"].annotations.readOnlyHint is True
     assert tool_dict["isimpa_calculate_acoustic_parameters"].annotations.readOnlyHint is True
