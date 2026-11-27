@@ -53,6 +53,27 @@ def test_fit_decay_flat_or_rising():
     assert fit_decay(t, decay_rising, -5.0, -35.0) is None
 
 
+def test_fit_decay_near_zero_slope():
+    t = np.linspace(0.0, 1000.0, 500)
+    # Extremely flat slope (-1e-6 dB/s), effectively non-decaying
+    decay_near_zero = -1e-6 * t - 5.0
+    assert fit_decay(t, decay_near_zero, -5.0, -35.0) is None
+
+
+def test_fit_decay_long_reverberation_scenario():
+    # Long reverberation scenario (e.g. Inchindown oil tanks, colossal cathedral)
+    target_rt = 112.0  # seconds
+    t = np.linspace(0.0, 150.0, 1500)
+    decay = - (60.0 / target_rt) * t
+    rt = fit_decay(t, decay, start_db=-5.0, end_db=-35.0)
+    assert rt is not None
+    assert abs(rt - 112.0) < 0.5
+
+    # With optional user-specified cap
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0, max_rt60=100.0) is None
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0, max_rt60=120.0) is not None
+
+
 def test_compute_iso3382_metrics_realistic():
     target_rt = 1.8
     t = np.linspace(0.0, 3.0, 600)

@@ -39,10 +39,22 @@ def schroeder_decay(time: np.ndarray, energy: np.ndarray) -> Tuple[np.ndarray, n
     return time, decay_db
 
 
-def fit_decay(time: np.ndarray, decay_db: np.ndarray, start_db: float, end_db: float) -> Optional[float]:
+def fit_decay(
+    time: np.ndarray,
+    decay_db: np.ndarray,
+    start_db: float,
+    end_db: float,
+    max_rt60: Optional[float] = None
+) -> Optional[float]:
     """
     Linear regression fit of the decay curve between start_db and end_db.
     Calculates the extrapolated 60 dB decay time (RT60).
+
+    Units:
+    - time: seconds (s)
+    - decay_db: decibels (dB)
+    - slope: dB/s
+    - rt = -60.0 / slope: seconds (s)
     """
     mask = (decay_db <= start_db) & (decay_db >= end_db)
     if np.sum(mask) < 3:
@@ -67,14 +79,19 @@ def fit_decay(time: np.ndarray, decay_db: np.ndarray, start_db: float, end_db: f
     except (np.linalg.LinAlgError, FloatingPointError):
         return None
 
-    # Decay curve must have negative slope; reject flat or rising curves
-    if slope >= -1e-4:
+    # Decay curve must have negative slope to represent physical energy dissipation;
+    # Reject non-decaying (flat, rising) or near-zero slopes.
+    # slope >= -1e-5 dB/s corresponds to RT60 >= 6,000,000 seconds.
+    if slope >= -1e-5:
         return None
         
     # Extrapolate to 60 dB drop
     rt = -60.0 / slope
-    if rt < 0.01 or rt > 100.0:
-        return None  # Unphysical reverberation time
+    if rt < 0.001:
+        return None  # Unphysical instantaneous drop
+
+    if max_rt60 is not None and rt > max_rt60:
+        return None  # Optional application-specific cap
         
     return float(rt)
 
@@ -82,7 +99,8 @@ def fit_decay(time: np.ndarray, decay_db: np.ndarray, start_db: float, end_db: f
 def compute_iso3382_metrics(
     time_series: List[float],
     energy_series: List[float],
-    power_watts: Optional[float] = None
+    power_watts: Optional[float] = None,
+    max_rt60: Optional[float] = None
 ) -> Dict[str, Optional[float]]:
     """
     Calculate all standard ISO 3382 room acoustic metrics from energy arrival history.
@@ -113,13 +131,13 @@ def compute_iso3382_metrics(
     t_sch, decay_db = schroeder_decay(t, e)
     
     # 1. T30 (-5 dB to -35 dB)
-    t30 = fit_decay(t_sch, decay_db, start_db=-5.0, end_db=-35.0)
+    t30 = fit_decay(t_sch, decay_db, start_db=-5.0, end_db=-35.0, max_rt60=max_rt60)
     
     # 2. T20 (-5 dB to -25 dB)
-    t20 = fit_decay(t_sch, decay_db, start_db=-5.0, end_db=-25.0)
+    t20 = fit_decay(t_sch, decay_db, start_db=-5.0, end_db=-25.0, max_rt60=max_rt60)
     
     # 3. EDT (0 dB to -10 dB)
-    edt = fit_decay(t_sch, decay_db, start_db=0.0, end_db=-10.0)
+    edt = fit_decay(t_sch, decay_db, start_db=0.0, end_db=-10.0, max_rt60=max_rt60)
     
     # 4. Clarity C50 (50 ms threshold)
     e_early_50 = float(np.sum(e[t <= 0.050]))
