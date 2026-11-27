@@ -46,7 +46,7 @@ def fit_decay(
     end_db: float,
     max_rt60: Optional[float] = None,
     min_r2: float = 0.80,
-    min_samples: int = 10
+    min_samples: int = 3
 ) -> Optional[float]:
     """
     Linear regression fit of the decay curve between start_db and end_db.
@@ -63,25 +63,31 @@ def fit_decay(
     - T30: -5.0 dB to -35.0 dB (30 dB decay range, extrapolated to 60 dB)
     - EDT:  0.0 dB to -10.0 dB (10 dB decay range, extrapolated to 60 dB)
 
-    Validation Criteria & Rationale:
+    Validation Criteria & Heuristic Behavior:
     1. Dynamic Range Coverage: The decay curve must reach start_db and drop down to end_db.
        If the signal fails to reach end_db (e.g. noise floor contamination or
        insufficient duration), evaluation returns None.
-    2. Minimum Sample Count (Statistical Justification):
-       Simple linear regression has N - 2 degrees of freedom. Three samples (N = 3) provide
-       only 1 degree of freedom, rendering the slope estimate unacceptably sensitive to
-       individual outliers or numerical binning quantization. A threshold of min_samples >= 10
-       guarantees at least 8 degrees of freedom across the evaluation interval, ensuring
-       discrete simulation echograms or measurement data reliably resolve decay dynamics.
+    2. Minimum Sample Count (min_samples, default 3):
+       At least min_samples discrete points must fall within [end_db, start_db].
+       The default of 3 represents the absolute mathematical lower bound for linear regression
+       with degrees of freedom N - 2 >= 1. Valid sparse decay curves (e.g. coarse simulation
+       echograms with 4 to 8 samples across the interval) are not rejected solely because of
+       lower sample density.
     3. Slope Stability Guard: Slope must be negative (energy dissipation) and steeper than
        -1e-5 dB/s (rejecting flat noise or amplifying curves, corresponding to RT60 >= 6,000,000 s).
     4. Linearity Application Heuristic (r^2 >= min_r2, default 0.80):
-       NOTE: r^2 >= 0.80 is an APPLICATION HEURISTIC, NOT a normative requirement of ISO 3382-1.
-       ISO 3382-1 Section 6 explicitly cautions that single-slope linear regression cannot
-       characterize non-linear or multi-slope decay curves (such as coupled spaces or flutter echo).
-       The 0.80 threshold was selected as an engineering compromise: it reliably rejects curved,
-       stepped, double-slope, or noise-corrupted decays while accommodating natural modal
-       fluctuations and room diffusion anomalies in physical spaces.
+       NOTE: r^2 >= 0.80 is an APPLICATION HEURISTIC, NOT an ISO 3382 normative requirement.
+       ISO 3382-1 Section 6 cautions against evaluating non-linear or multi-slope decays with
+       single-slope regression, but does not specify a mandatory coefficient of determination.
+       Expected Trade-offs & Error Behavior:
+       - False Negatives (Valid decays rejected):
+         Physically valid room decays in spaces with low modal density, prominent discrete
+         reflections, or mild coupled acoustic feedback can exhibit minor curvature or modal
+         ripple where r^2 falls into 0.70 - 0.79, leading to rejection under this heuristic.
+       - False Positives (Invalid or multi-slope decays accepted):
+         Multi-slope or curved decays evaluated over narrow intervals (e.g. EDT 10 dB range)
+         or decays where an inflection knee occurs outside the evaluated interval can still
+         produce r^2 >= 0.80 despite departing from ideal single-exponential decay.
     5. Extrapolated RT Bounds: rt >= 0.001 s and (if specified) rt <= max_rt60.
     """
     if len(time) < min_samples or len(decay_db) < min_samples:
@@ -139,7 +145,7 @@ def compute_iso3382_metrics(
     energy_series: List[float],
     power_watts: Optional[float] = None,
     max_rt60: Optional[float] = None,
-    min_samples: int = 10
+    min_samples: int = 3
 ) -> Dict[str, Optional[float]]:
     """
     Calculate all standard ISO 3382 room acoustic metrics from energy arrival history.

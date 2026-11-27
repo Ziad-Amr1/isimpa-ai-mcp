@@ -127,14 +127,25 @@ def test_fit_decay_noisy_random_fluctuations():
     assert fit_decay(t, noisy_decay, start_db=-5.0, end_db=-35.0, min_r2=0.80) is None
 
 
+def test_fit_decay_sparse_valid_curve_not_rejected():
+    # A valid linear decay with low sampling density (only 4 points across [-5, -35] dB)
+    # Proves valid decay is not rejected solely because its sampling density is lower.
+    target_rt = 2.0  # seconds -> slope = -30 dB/s
+    t = np.array([0.0, 0.25, 0.50, 0.75, 1.0, 1.25])
+    decay = -30.0 * t  # 0.0, -7.5, -15.0, -22.5, -30.0, -37.5 dB
+    rt = fit_decay(t, decay, start_db=-5.0, end_db=-35.0)
+    assert rt is not None
+    assert abs(rt - target_rt) < 0.01
+
+
 def test_fit_decay_minimum_sample_count():
-    # Linear decay spanning [-5, -35] dB with only 6 discrete points
+    # Linear decay spanning [-5, -35] dB with 6 discrete points
     t = np.linspace(0.0, 1.0, 8)
     decay = np.linspace(0.0, -40.0, 8)  # 6 points fall in [-5, -35]
-    # Default min_samples=10 rejects insufficient sample density
+    # By default, valid sparse curve is accepted
+    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0) is not None
+    # If caller explicitly configures strict sample count (e.g. min_samples=10), bound is enforced
     assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0, min_samples=10) is None
-    # Relaxed min_samples=5 accepts it
-    assert fit_decay(t, decay, start_db=-5.0, end_db=-35.0, min_samples=5) is not None
 
 
 def test_fit_decay_noise_floor_contamination():

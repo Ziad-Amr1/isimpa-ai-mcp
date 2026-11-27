@@ -94,31 +94,34 @@ class ISIMPAClient:
         """
         Run TetGen on a .poly file to generate a 3D tetrahedral volumetric mesh.
         
-        TetGen CLI switches used: -Qpq{quality}An
+        TetGen CLI switches passed by this wrapper: -Qpq{quality}An
         Official TetGen Manual Reference:
         - -Q: Quiet mode (suppresses routine terminal output, reports errors only).
         - -p: Tetrahedralizes a Piecewise Linear Complex (PLC) (.poly or .smesh file).
-        - -q: Quality mesh generation. Enforces maximum radius-edge ratio B = R / L_min.
-              Theoretical Euclidean lower bound for an equilateral tetrahedron is sqrt(6)/4 ~= 0.612.
-              Delaunay refinement termination is provably guaranteed for B >= 2.0 (Shewchuk 1998)
-              and empirically terminates for B >= 1.414 (Si 2015).
-        - -A: Assigns attributes to tetrahedra in different regions defined in the PLC.
+        - -q: Quality mesh generation using Delaunay refinement. Enforces an upper bound B on the
+              radius-edge ratio: R / L_min <= quality.
+              * A lower value of B (e.g. 1.2 or 1.414) represents a STRICTER quality constraint,
+                forcing finer subdivision and producing more tetrahedra.
+              * A higher value of B (e.g. 2.0 or 5.0) represents a LESS RESTRICTIVE constraint,
+                producing a coarser mesh and allowing higher aspect ratio elements.
+              * Theoretical Euclidean lower bound for an equilateral tetrahedron is sqrt(6)/4 ~= 0.612.
+              * Delaunay refinement termination is provably guaranteed for B >= 2.0 (Shewchuk 1998)
+                and empirically terminates for B >= 1.414 on typical domains (Si 2015).
+        - -A: Assigns regional attributes to tetrahedra in different regions defined in the PLC.
         - -n: Outputs tetrahedra neighbor adjacency list (.neigh file).
 
-        Important Quality & Solver Distinctions:
-        1. Radius-Edge Refinement (-q) vs Slivers:
-           A radius-edge ratio bound alone does NOT remove slivers (elements whose vertices lie near
-           the equator of their circumsphere with small volume and dihedral angles near 0/180 deg).
-           Sliver elimination requires minimum dihedral angle constraints (-q.../angle) or mesh
-           optimization (-O).
-        2. Steiner Points on Boundaries (-Y):
-           The -Y switch suppresses Steiner point insertion on boundary facets and segments.
-           It is NOT a sliver-removal switch.
-        3. Quality Parameter Upper Bound (quality <= 5.0):
-           The upper bound of 5.0 enforced in validation is strictly an APPLICATION POLICY.
-           It prevents users from generating severely degenerate, elongated tetrahedra that destabilize
-           particle collision detection in the I-SIMPA SPPS acoustic engine while protecting against
-           excessive meshing runtimes.
+        Quality Parameter Range & Application Policy:
+        - The quality range [1.0, 5.0] enforced by validate_range() is an APPLICATION POLICY:
+          * Lower limit (1.0): Prevents requesting ratios approaching the theoretical equilateral
+            bound (0.612), avoiding refinement non-termination, memory exhaustion, or crashes.
+          * Upper limit (5.0): Serves as an arbitrary ceiling on allowable user input to limit
+            the coarseness of the refinement constraint in this API. It does NOT prevent needle-like
+            elements; rather, higher values permit more elongated elements than stricter settings.
+        - Note on Slivers:
+          Because this wrapper invokes -q without minimum dihedral angle constraints (-q.../angle),
+          radius-edge ratio refinement alone does not eliminate slivers (elements with vertices near
+          the equator of their circumsphere, having small circumradius, small volume, and dihedral
+          angles near 0 or 180 degrees).
         """
         safe_poly = validate_path(poly_path, param_name="poly_path", must_exist=True, is_file=True)
         
