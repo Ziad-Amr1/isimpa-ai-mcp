@@ -8,6 +8,8 @@ BB93, and ANSI S12.60 standards for room acoustic performance.
 import math
 from typing import Dict, List, Any, Optional
 
+from .validation import validate_positive_number, ValidationError
+
 ROOM_TYPOLOGIES: Dict[str, Dict[str, Any]] = {
     "classroom": {
         "name": "Classroom / Educational Room",
@@ -105,6 +107,11 @@ def evaluate_room_metrics(
     """
     Evaluate measured room acoustic metrics against international design standards.
     """
+    if not isinstance(room_type, str) or not room_type.strip():
+        raise ValidationError("room_type must be a non-empty string")
+        
+    t30_val = validate_positive_number(measured_t30, "measured_t30")
+
     rt_key = room_type.lower().strip()
     if rt_key not in ROOM_TYPOLOGIES:
         for k in ROOM_TYPOLOGIES:
@@ -112,21 +119,25 @@ def evaluate_room_metrics(
                 rt_key = k
                 break
         else:
-            raise KeyError(f"Room type '{room_type}' not found. Available: {list(ROOM_TYPOLOGIES.keys())}")
+            raise ValidationError(
+                f"Room type '{room_type}' not found. Available typologies: {list(ROOM_TYPOLOGIES.keys())}"
+            )
 
     spec = ROOM_TYPOLOGIES[rt_key]
     target_rt = spec.get("target_rt60_range_500_1000hz", [0.8, 1.2])
     
     # Calculate volume-adjusted target if formula available
     target_nominal = None
-    if volume_m3 and "recommended_rt60_formula" in spec:
-        target_nominal = spec["recommended_rt60_formula"](volume_m3)
-        target_rt = [round(target_nominal * 0.85, 2), round(target_nominal * 1.15, 2)]
+    if volume_m3 is not None:
+        v_clean = validate_positive_number(volume_m3, "volume_m3")
+        if "recommended_rt60_formula" in spec:
+            target_nominal = spec["recommended_rt60_formula"](v_clean)
+            target_rt = [round(target_nominal * 0.85, 2), round(target_nominal * 1.15, 2)]
 
     # Reverberation assessment
-    if measured_t30 < target_rt[0]:
+    if t30_val < target_rt[0]:
         rt_status = "Too Dry / Overdamped"
-    elif measured_t30 > target_rt[1]:
+    elif t30_val > target_rt[1]:
         rt_status = "Overly Reverberant / Underdamped"
     else:
         rt_status = "Optimal"
@@ -134,7 +145,7 @@ def evaluate_room_metrics(
     eval_result = {
         "room_type": spec["name"],
         "primary_purpose": spec["primary_purpose"],
-        "measured_T30_s": measured_t30,
+        "measured_T30_s": t30_val,
         "target_T30_range_s": target_rt,
         "target_T30_nominal_s": target_nominal,
         "reverberation_status": rt_status,
@@ -142,20 +153,32 @@ def evaluate_room_metrics(
     }
 
     # Clarity assessment
-    if measured_c50 is not None and "target_c50_db" in spec:
-        c50_range = spec["target_c50_db"]
-        eval_result["parameters_evaluation"]["C50"] = {
-            "measured": measured_c50,
-            "target_range": c50_range,
-            "status": "Good" if measured_c50 >= c50_range[0] else "Poor Clarity"
-        }
+    if measured_c50 is not None:
+        try:
+            c50_val = float(measured_c50)
+            if not (math.isnan(c50_val) or math.isinf(c50_val)):
+                if "target_c50_db" in spec:
+                    c50_range = spec["target_c50_db"]
+                    eval_result["parameters_evaluation"]["C50"] = {
+                        "measured": c50_val,
+                        "target_range": c50_range,
+                        "status": "Good" if c50_val >= c50_range[0] else "Poor Clarity"
+                    }
+        except (ValueError, TypeError):
+            pass
 
-    if measured_c80 is not None and "target_c80_db" in spec:
-        c80_range = spec["target_c80_db"]
-        eval_result["parameters_evaluation"]["C80"] = {
-            "measured": measured_c80,
-            "target_range": c80_range,
-            "status": "Good" if c80_range[0] <= measured_c80 <= c80_range[1] else ("Too Clear" if measured_c80 > c80_range[1] else "Muffled")
-        }
+    if measured_c80 is not None:
+        try:
+            c80_val = float(measured_c80)
+            if not (math.isnan(c80_val) or math.isinf(c80_val)):
+                if "target_c80_db" in spec:
+                    c80_range = spec["target_c80_db"]
+                    eval_result["parameters_evaluation"]["C80"] = {
+                        "measured": c80_val,
+                        "target_range": c80_range,
+                        "status": "Good" if c80_range[0] <= c80_val <= c80_range[1] else ("Too Clear" if c80_val > c80_range[1] else "Muffled")
+                    }
+        except (ValueError, TypeError):
+            pass
 
     return eval_result

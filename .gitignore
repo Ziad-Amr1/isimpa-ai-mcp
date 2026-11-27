@@ -5,6 +5,14 @@ __pycache__/
 env/
 venv/
 .venv/
+*.egg-info/
+dist/
+build/
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
 
 # I-SIMPA simulation results & binary caches
 *.recp
@@ -30,7 +38,7 @@ venv/
 *.ply
 *.proj
 
-# Logs
+# Logs & OS
 *.log
 .DS_Store
 Thumbs.db
