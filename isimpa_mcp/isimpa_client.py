@@ -35,10 +35,16 @@ class ISIMPAClient:
         self.bin_dir = os.path.join(self.isimpa_dir, "bin")
         self.meshing_dir = os.path.join(self.isimpa_dir, "meshing")
         
-        # Executables
-        self.spps_exe = os.path.join(self.bin_dir, "spps.exe")
-        self.classical_exe = os.path.join(self.bin_dir, "classicalTheory.exe")
-        self.tetgen_exe = os.path.join(self.meshing_dir, "tetgen.exe")
+        # Executables (supports official I-SIMPA subfolder and legacy layouts)
+        spps_core = os.path.join(self.isimpa_dir, "core", "spps", "spps.exe")
+        self.spps_exe = spps_core if os.path.isfile(spps_core) else os.path.join(self.bin_dir, "spps.exe")
+        
+        classical_core = os.path.join(self.isimpa_dir, "core", "classical_theory", "classicalTheory.exe")
+        self.classical_exe = classical_core if os.path.isfile(classical_core) else os.path.join(self.bin_dir, "classicalTheory.exe")
+        
+        tetgen_sub = os.path.join(self.meshing_dir, "tetgen", "tetgen.exe")
+        self.tetgen_exe = tetgen_sub if os.path.isfile(tetgen_sub) else os.path.join(self.meshing_dir, "tetgen.exe")
+        
         self.python_exe = os.path.join(self.isimpa_dir, "python.exe")
 
     def get_status(self) -> Dict[str, Any]:
@@ -128,11 +134,12 @@ class ISIMPAClient:
         q_val = validate_range(quality, 1.0, 5.0, param_name="quality")
         t_val = int(validate_positive_number(timeout, param_name="timeout"))
 
+        input_dir = os.path.dirname(safe_poly)
         if output_dir:
             working_dir = validate_path(output_dir, param_name="output_dir")
             os.makedirs(working_dir, exist_ok=True)
         else:
-            working_dir = os.path.dirname(safe_poly)
+            working_dir = input_dir
 
         if not os.path.isfile(self.tetgen_exe):
             return {
@@ -153,6 +160,16 @@ class ISIMPAClient:
                 timeout=t_val
             )
             base = os.path.splitext(os.path.basename(safe_poly))[0]
+            # TetGen writes output files in the directory containing the input .poly file.
+            # If an explicit output_dir was requested, move the generated mesh files there.
+            if working_dir != input_dir:
+                import shutil
+                for ext in [".1.node", ".1.ele", ".1.face", ".1.edge", ".1.neigh"]:
+                    src_f = os.path.join(input_dir, f"{base}{ext}")
+                    dst_f = os.path.join(working_dir, f"{base}{ext}")
+                    if os.path.isfile(src_f):
+                        shutil.move(src_f, dst_f)
+
             node_file = os.path.join(working_dir, f"{base}.1.node")
             ele_file = os.path.join(working_dir, f"{base}.1.ele")
 

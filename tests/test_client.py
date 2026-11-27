@@ -72,6 +72,21 @@ def test_run_tetgen_timeout(mock_subproc, sample_poly_file, tmp_path):
     assert "timed out" in res["error"]
 
 
+def test_real_tetgen_meshing_integration(sample_poly_file, tmp_path):
+    """Real live TetGen meshing integration test if binary is present on host."""
+    client = ISIMPAClient()
+    if not os.path.isfile(client.tetgen_exe):
+        pytest.skip(f"TetGen binary not available at {client.tetgen_exe}")
+    out_dir = str(tmp_path / "mesh_out")
+    res = client.run_tetgen_meshing(sample_poly_file, output_dir=out_dir, quality=1.414)
+    assert res["success"] is True
+    assert res["returncode"] == 0
+    assert res["node_file_exists"] is True
+    assert res["ele_file_exists"] is True
+    assert os.path.isfile(os.path.join(out_dir, "box.1.node"))
+    assert os.path.isfile(os.path.join(out_dir, "box.1.ele"))
+
+
 def test_run_classical_theory_missing_cfg(tmp_path):
     client = ISIMPAClient()
     fake_exe = str(tmp_path / "fake_tc.exe")
