@@ -1,0 +1,45 @@
+{
+  "$schema": "https://glama.ai/mcp/schemas/server.json",
+  "maintainers": [
+    "Ziad-Amr1"
+  ],
+  "name": "isimpa-ai-mcp",
+  "version": "1.1.1",
+  "description": "Model Context Protocol (MCP) server for I-SIMPA 1.3.4 architectural room acoustic simulations. Provides complete automation for project scaffolding, simulation configuration generation, TetGen 3D tetrahedral meshing, Classical Theory statistical solving, SPPS energetic particle tracing, GABE and RECP binary parsing, ISO 3382 room acoustic metrics calculation (T30, T20, EDT, C50, C80, D50, Ts, SPL), and international standards compliance benchmarking (ISO 3382, DIN 18041, BB93, ANSI S12.60).",
+  "type": "mcp_server",
+  "status": "active",
+  "framework": "FastMCP",
+  "transport": [
+    "stdio"
+  ],
+  "keywords": [
+    "mcp",
+    "acoustics",
+    "simulation",
+    "i-simpa",
+    "iso-3382",
+    "rt60",
+    "spps",
+    "tetgen",
+    "architectural-acoustics",
+    "room-acoustics",
+    "sound",
+    "audio",
+    "python"
+  ],
+  "tools": [
+    "isimpa_get_status",
+    "isimpa_create_project",
+    "isimpa_build_config",
+    "isimpa_run_tetgen",
+    "isimpa_run_classical_theory",
+    "isimpa_run_spps",
+    "isimpa_parse_gabe",
+    "isimpa_parse_recp",
+    "isimpa_calculate_acoustic_parameters",
+    "isimpa_get_material_library",
+    "isimpa_get_room_typologies",
+    "isimpa_evaluate_room_performance",
+    "isimpa_analytical_rt60"
+  ]
+}
