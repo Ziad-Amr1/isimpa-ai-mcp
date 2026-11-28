@@ -108,6 +108,42 @@ Add the server to your MCP client configuration:
 
 ---
 
+## Recommended Simulation Workflow
+
+To achieve accurate, standards-compliant room acoustic simulations, execute tools in this sequence:
+
+```
+[isimpa_get_status]                  -> Verify solver executables (SPPS, Classical Theory, TetGen)
+         |
+[isimpa_analytical_rt60]             -> Estimate preliminary Sabine/Eyring RT60 feasibility (<1 ms)
+         |
+[isimpa_create_project]              -> Scaffold project folder and 5 mandatory subdirectories
+         |
+[isimpa_build_config]                -> Generate config.xml with sound sources, receivers, and materials
+         |
+[isimpa_run_tetgen]                  -> Generate 3D tetrahedral volumetric mesh (.poly -> .node/.ele)
+         |
++--------+---------------------------+
+|                                    |
+v                                    v
+[isimpa_run_classical_theory]        [isimpa_run_spps]
+(Fast diffuse-field statistics)      (Full 3D energetic sound particle tracing)
+|                                    |
+v                                    v
+[isimpa_parse_gabe]                  [isimpa_parse_recp]
+(Parse Main results.gabe)            (Extract arrival time & energy series)
+                                     |
+                                     v
+                                     [isimpa_calculate_acoustic_parameters]
+                                     (Extract T30, T20, EDT, C50, C80, D50, Ts, SPL)
+                                     |
+                                     v
+                                     [isimpa_evaluate_room_performance]
+                                     (Benchmark against ISO 3382 / DIN 18041 / BB93)
+```
+
+---
+
 ## Exposed MCP Tools
 
 The server exposes 13 tools with full MCP `ToolAnnotations` metadata:
